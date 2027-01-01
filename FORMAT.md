@@ -54,8 +54,9 @@ The renderer used by rmpp-hwr (disc stamps every 0.5 px, pen width 4, height 48 
 ## Practice sentences (`texts/<code>.tsv`)
 
 Sentences that people send through `[sentences]` issues and that pass the checks in `scripts/sentences.py`.
-rmpp-hwr's `tools/texts.py` reads these files (a local checkout, else the raw URL below) and turns each one into
-the practice topic `community`, so this format is a contract between the two repositories:
+They are meant to become the practice topic `community` in rmpp-hwr. rmpp-hwr does not read them yet; when its
+`tools/texts.py` does (from a local checkout, else the raw URL below), this format is the contract between the two
+repositories:
 
 - One file per language: `<code>` is the language code from `languages.json`, the same code as rmpp-hwr's
   `collect/texts/<code>/` folder (`ko`, `en`, ...). A file exists once a language has its first sentence.
