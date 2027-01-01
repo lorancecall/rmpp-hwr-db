@@ -1,13 +1,16 @@
 name: Consent check
 
 # A join issue whose five consent boxes are all ticked gets the `consent-approved` label and a comment with
-# the next steps. Validation of pull requests requires that label.
+# the next steps. Validation of pull requests requires that label. Unticking a box takes the label off again.
 on:
   issues:
     types: [opened, edited]
 
 permissions:
   issues: write
+
+concurrency:
+  group: consent-${{ github.event.issue.number }}   # quick edits one after the other
 
 jobs:
   consent:
@@ -17,10 +20,12 @@ jobs:
       - uses: actions/github-script@v7
         with:
           script: |
-            const body = context.payload.issue.body || "";
-            const checked = (body.match(/- \[[xX]\]/g) || []).length;
             const num = context.payload.issue.number;
-            const labels = context.payload.issue.labels.map(l => l.name);
+            // the issue as it is now, not as it was when this run was queued
+            const issue = (await github.rest.issues.get({ ...context.repo, issue_number: num })).data;
+            const body = issue.body || "";
+            const checked = (body.match(/- \[[xX]\]/g) || []).length;
+            const labels = issue.labels.map(l => l.name);
             // Language of the join form ("... (code)" under "Language you write"): label lang:<code>. The
             // per-language forms carry that label already, but a template label is dropped when it does not exist.
             const lang = (body.match(/^###\s*Language you write[^\n]*\n\s*\n[^\n]*\(([a-z]{2}(?:-[a-z]{2,4})?)\)\s*$/m) || [])[1];
@@ -37,6 +42,8 @@ jobs:
                 `\`--consent ${num}\` is needed the first time only / 처음 한 번만 붙이면 됩니다. ` +
                 `Guide: https://lorancecall.github.io/rmpp-hwr-db/#join (한국어: https://lorancecall.github.io/rmpp-hwr-db/?lang=ko#join)` });
             } else if (checked < 5) {
+              if (labels.includes("consent-approved"))
+                await github.rest.issues.removeLabel({ ...context.repo, issue_number: num, name: "consent-approved" });
               await github.rest.issues.createComment({ ...context.repo, issue_number: num, body:
                 `All five consent items are needed to join (${checked} ticked): edit the issue to tick them. / ` +
                 `동의 항목 5개를 모두 확인해야 참여할 수 있습니다 (현재 ${checked}개). 이슈를 편집해 확인해 주세요.` });

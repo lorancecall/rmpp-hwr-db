@@ -3,6 +3,9 @@ languages.json entry (the site lists it and can be shown in it) and its own join
 
   python scripts/add_language.py CODE NAME NATIVE [--mix CODE,en,digits]
 
+rmpp-hwr cannot make practice notebooks in the language until its texts are added there: then set "practice": true in
+languages.json, and the site shows the command for it.
+
 The site shows the language in English until docs/i18n/<code>.json translates it (same keys as docs/i18n/ko.json).
 The language gets its own join form (.github/ISSUE_TEMPLATE/join-<code>.yml, from join-en.yml), which the site links to.
 """
@@ -25,6 +28,8 @@ def main():
     import languages
     if not languages.valid(a.code):
         raise SystemExit(f"{a.code} is not an ISO 639-1 code (or a known variant such as zh-hant)")
+    if any(c in '"\\' or not c.isprintable() for c in a.name + a.native):
+        raise SystemExit("a name must not contain quotes, backslashes or control characters")
     lf = ROOT / "languages.json"
     langs = json.loads(lf.read_text(encoding="utf-8"))
     if a.code in langs:
