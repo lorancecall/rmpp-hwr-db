@@ -9,6 +9,8 @@ Rules (see FORMAT.md):
   * every record matches the format, with an allow-list of keys (nothing else can sneak in, e.g. names or times)
   * text fields look like practice prompts: no e-mail addresses, URLs or phone numbers
   * the writer's consent issue exists, carries the `consent-approved` label and was opened by the PR author
+  * data that is in the dataset already may be changed or removed only by the account that opened its consent issue;
+    the repository owner may remove it too (withdrawal requests). Removing needs no approved consent.
 """
 import argparse
 import json
@@ -110,6 +112,23 @@ def gh_issue(repo, num):
         return json.load(r)
 
 
+def git(*args):
+    return subprocess.run(["git", *args], capture_output=True, encoding="utf-8", errors="surrogateescape", check=True).stdout
+
+
+def changed(base):
+    """[(status A/M/D/T, new file mode, path)] of the pull request; a rename counts as removed + added."""
+    t = git("diff", "--raw", "-z", "--no-renames", f"{base}...HEAD").split("\0")
+    return [(head.split()[4][0], head.split()[1], path) for head, path in zip(t[::2], t[1::2])]
+
+
+def base_consent(base, wid):
+    """Consent issue numbers of a writer whose data is in the dataset already (one per language folder)."""
+    names = [f for f in git("ls-tree", "-r", "-z", "--name-only", base, "--", "data").split("\0")
+             if f.endswith(f"/{wid}/writer.json")]
+    return {json.loads(git("show", f"{base}:{f}")).get("consent_issue") for f in names}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="origin/main")
@@ -118,21 +137,29 @@ def main():
     ap.add_argument("--all", action="store_true", help="check every file, not only the changed ones")
     a = ap.parse_args()
     if a.all:
-        files = [str(p.as_posix()) for p in Path("data").rglob("*.json")]
+        files = [("M", "100644", str(p.as_posix())) for p in Path("data").rglob("*.json")]
     else:
-        out = subprocess.run(["git", "diff", "--name-only", "--diff-filter=ACMR", f"{a.base}...HEAD"],
-                             capture_output=True, text=True, check=True).stdout
-        files = [f for f in out.splitlines() if f]
-    errors, writers = [], {}
+        files = changed(a.base)
+    errors, writers, touched, removed = [], {}, {}, []
     owner = a.author and a.author.lower() == a.repo.split("/")[0].lower()
-    for f in files:
-        m = PATH_RE.match(f)
+    for status, mode, f in files:
+        m = PATH_RE.fullmatch(f)
         if not m:
-            if owner and not f.startswith("data/"):
+            if owner and (status == "D" or not f.startswith("data/")):
                 continue          # the maintainer's own changes to scripts, docs, languages.json
             fail(errors, f, "only data/<language>/<uuid>/writer.json and data/<language>/<uuid>/<session>/page-NN.json may change")
             continue
-        lang = m.group(1)
+        lang, wid = m.group(1), m.group(2)
+        touched.setdefault(wid, set()).add(status)
+        wj = Path("data") / lang / wid / "writer.json"
+        if status == "D":
+            removed.append(f)
+            if f == wj.as_posix() and any(wj.parent.rglob("page-*.json")):
+                fail(errors, f, "removed while pages of this writer remain")
+            continue
+        if mode != "100644":
+            fail(errors, f, f"must be a regular file (mode {mode})")
+            continue
         if lang not in LANGUAGES:
             fail(errors, f, f"language '{lang}' is not in languages.json (ask for it with the 'add a language' issue form)")
             continue
@@ -144,18 +171,28 @@ def main():
         except ValueError as e:
             fail(errors, f, f"not valid JSON ({e})")
             continue
-        wid = m.group(2)
         if m.group(3) == "writer.json":
             check_writer(errors, f, d, wid)
         else:
             check_page(errors, f, d, lang, wid, m.group(4), int(m.group(5)))
-        wj = Path("data") / lang / wid / "writer.json"
         if not wj.exists():
             fail(errors, f, "data/<language>/<uuid>/writer.json is missing")
         else:
-            writers[wid] = json.loads(wj.read_text(encoding="utf-8"))
+            writers[lang, wid] = json.loads(wj.read_text(encoding="utf-8"))
     if a.author:
-        for wid, w in writers.items():
+        for wid, statuses in touched.items():
+            if owner and statuses == {"D"}:
+                continue          # a withdrawal handled by the maintainer
+            for num in base_consent(a.base, wid):
+                try:
+                    opener = gh_issue(a.repo, num)["user"]["login"]
+                except Exception as e:  # noqa: BLE001
+                    fail(errors, f"writer {wid}", f"consent issue #{num} of the data in the dataset not found ({e})")
+                    continue
+                if opener.lower() != a.author.lower():
+                    fail(errors, f"writer {wid}", f"this data was contributed with consent issue #{num}: only the account "
+                                                  "that opened it can change or remove it")
+        for (_, wid), w in writers.items():
             try:
                 iss = gh_issue(a.repo, w.get("consent_issue"))
             except Exception as e:  # noqa: BLE001
@@ -166,6 +203,8 @@ def main():
                 fail(errors, f"writer {wid}", f"consent issue #{iss['number']} is not approved yet")
             if iss["user"]["login"].lower() != a.author.lower():
                 fail(errors, f"writer {wid}", "the consent issue must be opened by the same GitHub account as this PR")
+    for f in removed:
+        print("removes", f)
     for e in errors:
         print("ERROR", e)
     print(f"checked {len(files)} file(s): {'OK' if not errors else f'{len(errors)} problem(s)'}")

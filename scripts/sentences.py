@@ -195,7 +195,7 @@ def run(body, issue):
     code, name, native = languages.parse_request(body)
     lines = sentences_of(body)
     if not code or not languages.valid(code):
-        return code, 0, "n/a", ("No valid language code was found, so the sentences were not checked. / 언어 코드를 "
+        return "", 0, "n/a", ("No valid language code was found, so the sentences were not checked. / 언어 코드를 "
                                 "찾지 못해 문장을 검사하지 않았습니다."), 0, False
     if not lines:
         return code, 0, "n/a", "", len(existing(code)), False

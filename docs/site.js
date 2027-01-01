@@ -48,6 +48,7 @@
     collectHow: "{lang} opens for joining when {goal} practice sentences have passed the checks ({n} so far). " +
       "Send some in {lang}:",
     table: ["Language", "Writers", "Pages", "Lines"],
+    noPractice: "rmpp-hwr has no practice notebooks in {lang} yet",
   };
 
   // Current language (set by show()): code, its translation, number format, language names in it.
@@ -179,7 +180,9 @@
     const cmd = document.getElementById("cmd-practice");
     if (cmd && langs[here]) {
       const mix = (langs[here].mix || [here, "en", "digits"]).map(m => (m === "digits" ? T("digits") : local(m)));
-      cmd.textContent = `hwr practice --v2 --lang ${here}    # ${mix.join(" + ")}`;
+      // "practice" in languages.json: rmpp-hwr has practice texts for the language, so the command works
+      cmd.textContent = langs[here].practice ? `tools/hwr practice --v2 --lang ${here}    # ${mix.join(" + ")}`
+        : "# " + T("noPractice", { lang: local(here) });
     }
     if (langs[here]) for (const a of document.querySelectorAll("a[data-join]")) a.href = NEW + `join-${here}.yml`;
     if (c === "") { next.replaceChildren(request()); return; }

@@ -1,5 +1,6 @@
 """Language codes shared by rmpp-hwr-db, rmpp-hwr and rmpp-lang: ISO 639-1 (two lowercase letters), plus the
-script variants used here (zh-hant). Used by scripts/add_language.py and the "Add a language" issue check.
+script variants used here (zh-hant), and their names (language_names.json: English and own name, from Unicode CLDR).
+Used by scripts/add_language.py and the "Add a language" issue check.
 
   python scripts/languages.py check-issue      reads the issue body from $ISSUE_BODY, writes $GITHUB_OUTPUT
 """
@@ -19,6 +20,7 @@ nl nn no nr nv ny oc oj om or os pa pi pl ps pt qu rm rn ro ru rw sa sc sd se sg
 sv sw ta te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi vo wa wo xh yi yo za zh zu
 """.split())
 VARIANTS = {"zh-hant"}          # Traditional Chinese characters (zh = Simplified)
+NAMES = json.loads((Path(__file__).resolve().parent / "language_names.json").read_text(encoding="utf-8"))
 
 
 def valid(code):
@@ -71,16 +73,17 @@ def tier(code):
 
 def parse_request(body):
     """-> (code, name, native) from the issue: 'Name / Native (code)' or 'Name (code)' under Language (the form's
-    dropdown, or the site's request form), else 'code Name / Native' under Other language."""
+    dropdown, or the site's request form), else 'code Name / Native' under Other language. Only the code is taken
+    from the issue; the names, which end up on the site and in the issue forms, are those of language_names.json."""
     choice = answer(body, "Language")
     other = answer(body, "Other language") or answer(body, "Only for Other")    # label before the site flow
-    m = re.match(r"\s*(.+?)\s*(?:/\s*(.+?))?\s*\(([a-z]{2}(?:-[a-z]{2,4})?)\)\s*$", choice)
-    if m:
-        return m.group(3), m.group(1), m.group(2) or m.group(1)
-    m = re.match(r"\s*([A-Za-z-]+)\s+(.+?)\s*(?:/\s*(.+?))?\s*$", other)
-    if m:
-        return m.group(1).lower(), m.group(2), m.group(3) or m.group(2)
-    return "", "", ""
+    m = re.match(r"\s*(.+?)\s*(?:/\s*(.+?))?\s*\((?P<code>[a-z]{2}(?:-[a-z]{2,4})?)\)\s*$", choice)
+    if not m:
+        m = re.match(r"\s*(?P<code>[A-Za-z-]+)\s+\S", other)
+    if not m:
+        return "", "", ""
+    code = m.group("code").lower()
+    return (code, *NAMES.get(code, ("", "")))
 
 
 def check_issue(body):

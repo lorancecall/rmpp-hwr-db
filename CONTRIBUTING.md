@@ -39,8 +39,8 @@ them as practice texts.
 
 | Workflow | When | What |
 |---|---|---|
-| `consent.yml` | join issue | checks the consent answers, labels the language, replies |
-| `validate.yml` | pull request | `scripts/validate.py`: allow-listed fields only, no personal data patterns, an approved consent issue |
+| `consent.yml` | join issue | checks the consent answers, labels the language, replies; unticking an answer takes the approval back |
+| `validate.yml` | pull request | `scripts/validate.py`: allow-listed fields only, no personal data patterns, an approved consent issue; existing data is changed or removed only by its contributor (or removed by the maintainer) |
 | `sentences.yml` | `[sentences]` issue | checks the lines, commits passing ones to `texts/`, registers a language at 100 |
 | `language-request.yml` | language request | labels it and replies with how far the language is |
 | `publish.yml` | push to main | the site (`docs/`, `stats.json`) and the Hugging Face mirror |

@@ -20,6 +20,10 @@ jobs:
       - name: Check format, privacy and consent
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE: origin/${{ github.base_ref }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        # the base branch's script, so a pull request is not checked by its own version of the rules
         run: |
-          git fetch -q origin ${{ github.base_ref }}
-          python scripts/validate.py --base origin/${{ github.base_ref }} --author "${{ github.event.pull_request.user.login }}"
+          git fetch -q origin "${BASE#origin/}"
+          git show "$BASE:scripts/validate.py" > "$RUNNER_TEMP/validate.py"
+          python -I "$RUNNER_TEMP/validate.py" --base "$BASE" --author "$AUTHOR"
